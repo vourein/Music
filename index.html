@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Music Study v1.0</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--panel:#151a24;--line:#2b3343;--text:#eef1f8;--muted:#9aa5b7;--accent:#9b80f5}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui;padding:16px}.wrap{max-width:1100px;margin:auto}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin-bottom:14px}h1{font-size:21px;margin:5px 0}h2{font-size:15px;margin:0 0 12px}.muted{color:var(--muted);font-size:12px}input,textarea,button,select{font:inherit;border-radius:9px;border:1px solid var(--line);padding:10px;background:#0e121a;color:var(--text);max-width:100%}input,textarea{width:100%}textarea{min-height:70px}button{cursor:pointer;background:#22283a}button.primary{background:#694bd0;border-color:#694bd0}.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.row>*{flex:1}.player{aspect-ratio:16/9;background:#050609;border-radius:10px;overflow:hidden}.player iframe{width:100%;height:100%;border:0}.grid{display:grid;grid-template-columns:1.3fr 1fr;gap:14px}.time{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin:8px 0}.items{display:grid;gap:7px;margin-top:10px}.item{background:#0e121a;border:1px solid var(--line);border-radius:9px;padding:10px;display:flex;justify-content:space-between;gap:8px}.item small{display:block;color:var(--muted);white-space:pre-wrap}.item button{padding:5px 8px}.tabs{display:flex;gap:7px;margin-bottom:10px}.tabs button{flex:1}.pane{display:none}.pane.active{display:block}@media(max-width:760px){.grid{grid-template-columns:1fr}body{padding:10px}}
+</style></head><body><main class="wrap">
+<header class="card"><h1>♪ MUSIC STUDY</h1><div class="muted">Practice workspace · Responsive · Local storage</div><div id="hostingNotice" class="muted" style="margin-top:8px;color:#f0c674">Jika video menampilkan Error 153, jalankan halaman ini dari alamat HTTPS, bukan file://.</div></header>
+<div class="grid"><section>
+<div class="card"><h2>YouTube player</h2><div class="row"><input id="url" placeholder="Tempel URL YouTube"><button class="primary" id="load">Load video</button></div><div class="player" id="player"><div style="padding:35px;text-align:center;color:#9aa5b7">Masukkan URL YouTube untuk memulai.</div></div>
+<div class="time"><span id="cur">00:00</span><span id="dur">00:00</span></div><input id="seek" type="range" min="0" max="100" value="0" style="width:100%">
+<div class="row"><button id="play">Play / Pause</button><button id="back">−5s</button><button id="forward">+5s</button><select id="speed"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select></div>
+<div class="row"><button id="setA">Set A</button><button id="setB">Set B</button><button id="toggle" class="primary">A–B Loop OFF</button><button id="clear">Clear</button></div><div class="muted" id="abtext">A: — · B: —</div>
+</div>
+<div class="card"><h2>Song markers</h2><div class="row"><input id="markerName" placeholder="Contoh: Intro / Chorus"><button id="addMarker">Mark current time</button></div><div class="items" id="markers"></div></div>
+</section><aside>
+<div class="card"><h2>Practice notes</h2><div class="tabs"><button data-pane="timePane">Timestamp</button><button data-pane="sectionPane">Section</button></div>
+<div class="pane active" id="timePane"><label>Waktu</label><div class="row"><input id="noteTime" placeholder="00:35"><button id="useNow">Use current</button></div><input id="noteTitle" placeholder="Judul catatan"><textarea id="noteBody" placeholder="Chord, tab, bassline, teknik..."></textarea><button class="primary" id="saveTime">Save timestamp note</button></div>
+<div class="pane" id="sectionPane"><input id="secTitle" placeholder="Nama bagian lagu"><div class="row"><input id="secStart" placeholder="Mulai 01:20"><input id="secEnd" placeholder="Selesai 01:48"></div><textarea id="secBody" placeholder="Catatan bagian..."></textarea><button class="primary" id="saveSection">Save section note</button></div>
+<h2 style="margin-top:18px">Saved notes</h2><div class="items" id="notes"></div></div>
+<div class="card"><h2>Saved loops</h2><input id="loopName" placeholder="Nama loop"><button id="saveLoop" style="width:100%;margin-top:8px">Save current A–B loop</button><div class="items" id="loops"></div></div>
+</aside></div><p class="muted">Catatan, marker, dan loop disimpan di browser perangkat ini. YouTube memerlukan internet dan video yang mengizinkan embedding.</main>
+<script>
+const $=x=>document.getElementById(x),key='musicStudy_v1';let p=null,vid='',A=null,B=null,on=false,markers=[],notes=[],loops=[];
+const fmt=n=>{n=Math.max(0,Math.floor(n||0));return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')};
+const parse=s=>{let a=(s||'').split(':').map(Number);return a.length===2&&a.every(Number.isFinite)?a[0]*60+a[1]:NaN};
+const now=()=>{try{return p.getCurrentTime()}catch(e){return 0}},dur=()=>{try{return p.getDuration()}catch(e){return 0}};
+function persist(){localStorage.setItem(key,JSON.stringify({url:$('url').value,vid,A,B,on,markers,notes,loops}))}
+function idFrom(s){try{let u=new URL(s);if(u.hostname.includes('youtu.be'))return u.pathname.slice(1);if(u.hostname.includes('youtube.com'))return u.searchParams.get('v')||u.pathname.split('/').pop()}catch(e){}return null}
+function playerReady(){
+ const vars={playsinline:1,rel:0,enablejsapi:1};
+ if(location.protocol==='https:'||location.protocol==='http:') vars.origin=location.origin;
+ p=new YT.Player('ytframe',{videoId:vid,playerVars:vars,events:{
+  onReady:()=>{try{p.getIframe().setAttribute('referrerpolicy','strict-origin-when-cross-origin')}catch(e){}tick()},
+  onError:e=>{if(e.data===153){alert('YouTube Error 153: halaman ini tidak mengirim HTTP Referer. Buka Music Study dari alamat HTTPS (misalnya GitHub Pages), bukan dari file HTML lokal.');}else if(e.data===101||e.data===150){alert('Video ini tidak mengizinkan pemutaran di website lain. Coba video lain yang mengizinkan embedding.')}else if(e.data===100){alert('Video tidak ditemukan, privat, atau sudah dihapus.');}else{alert('YouTube Player error: '+e.data)}}
+ }});
+ setInterval(tick,250)
+}
+function loadApi(){if(window.YT&&YT.Player){playerReady();return}window.onYouTubeIframeAPIReady=playerReady;let s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)}
+function seek(t){if(p)p.seekTo(Math.max(0,t),true)}
+function tick(){if(!p||!p.getCurrentTime)return;let t=now(),d=dur();$('cur').textContent=fmt(t);$('dur').textContent=fmt(d);$('seek').max=d||100;$('seek').value=t;if(on&&A!==null&&B!==null&&t>=B)seek(A)}
+function updateAB(){$('abtext').textContent='A: '+(A===null?'—':fmt(A))+' · B: '+(B===null?'—':fmt(B));$('toggle').textContent='A–B Loop '+(on?'ON':'OFF')}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function render(){[['markers',markers],['notes',notes],['loops',loops]].forEach(([id,arr])=>{$(id).innerHTML='';arr.forEach((v,i)=>{let d=document.createElement('div');d.className='item';let title=v.title||v.name||'Note',desc=v.type==='section'?fmt(v.start)+'–'+fmt(v.end):v.type==='time'?fmt(v.time):fmt(v.time??v.a)+' '+(v.body||'');d.innerHTML='<div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div><div><button data-go="'+i+'">Go</button> <button data-del="'+i+'">×</button></div>';$(id).appendChild(d);d.querySelector('[data-go]').onclick=()=>{if(id==='loops'){A=v.a;B=v.b;on=true;updateAB();seek(A)}else seek(v.time??v.start)};d.querySelector('[data-del]').onclick=()=>{arr.splice(i,1);persist();render()}});if(!arr.length)$(id).innerHTML='<div class="muted">Belum ada item.</div>'})}
+$('load').onclick=()=>{vid=idFrom($('url').value.trim());if(!vid){alert('URL YouTube tidak dikenali');return}$('player').innerHTML='<div id="ytframe"></div>';persist();loadApi()};
+$('setA').onclick=()=>{if(!p)return alert('Load video dahulu');A=now();if(B!==null&&B<=A)B=null;updateAB();persist()};
+$('setB').onclick=()=>{if(!p)return alert('Load video dahulu');B=now();if(A===null||B<=A){B=null;alert('Titik B harus setelah A')}updateAB();persist()};
+$('toggle').onclick=()=>{if(A===null||B===null)return alert('Set titik A dan B dahulu');on=!on;updateAB();if(on)seek(A);persist()};
+$('clear').onclick=()=>{A=B=null;on=false;updateAB();persist()};
+$('play').onclick=()=>{if(!p)return;if(p.getPlayerState()===1)p.pauseVideo();else p.playVideo()};
+$('back').onclick=()=>seek(now()-5);$('forward').onclick=()=>seek(now()+5);$('seek').oninput=e=>seek(+e.target.value);$('speed').onchange=e=>p&&p.setPlaybackRate(+e.target.value);
+$('addMarker').onclick=()=>{if(!p)return alert('Load video dahulu');markers.push({name:$('markerName').value||'Marker',time:now()});$('markerName').value='';persist();render()};
+$('useNow').onclick=()=>$('noteTime').value=fmt(now());
+$('saveTime').onclick=()=>{let t=parse($('noteTime').value);if(!Number.isFinite(t))return alert('Waktu gunakan format MM:SS');notes.unshift({type:'time',title:$('noteTitle').value||'Timestamp note',time:t,body:$('noteBody').value});$('noteTitle').value=$('noteBody').value='';persist();render()};
+$('saveSection').onclick=()=>{let a=parse($('secStart').value),b=parse($('secEnd').value);if(!Number.isFinite(a)||!Number.isFinite(b)||b<=a)return alert('Periksa waktu mulai dan selesai');notes.unshift({type:'section',title:$('secTitle').value||'Section note',start:a,end:b,body:$('secBody').value});$('secTitle').value=$('secBody').value='';persist();render()};
+$('saveLoop').onclick=()=>{if(A===null||B===null||B<=A)return alert('Set A dan B dahulu');loops.unshift({name:$('loopName').value||'Saved loop',a:A,b:B});$('loopName').value='';persist();render()};
+document.querySelectorAll('[data-pane]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('active',x.id===b.dataset.pane))});
+try{let d=JSON.parse(localStorage.getItem(key)||'{}');$('url').value=d.url||'';vid=d.vid||'';A=d.A??null;B=d.B??null;on=d.on||false;markers=d.markers||[];notes=d.notes||[];loops=d.loops||[];updateAB();render()}catch(e){}
+</script></body></html>
